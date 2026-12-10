@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+backend/dist/
+backend/coverage/
+docker-compose.yml
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+.env.docker
+ssl/*.key
+ssl/*.pem
+
+# Uploaded runtime files
+backend/uploads/
+
+# Logs
+*.log
+logs/
+trace-log.txt
+
+# Test and cache output
+.nyc_output/
+.cache/
+.vite/
+*.tsbuildinfo
+
+# IDE and editor files
+.vscode/
+.idea/
+*.suo
+*.sw?
+
+# OS files
+.DS_Store
+Thumbs.db
+
