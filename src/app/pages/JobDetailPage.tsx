@@ -196,7 +196,10 @@ const getSkillsArray = (): string[] => {
   }
 
   const requirementsList = job.requirements
-    ? job.requirements.split('\n').filter(Boolean)
+    ? job.requirements.split('\n').filter((requirement) => {
+      const trimmedRequirement = requirement.trim();
+      return trimmedRequirement && trimmedRequirement !== '• ...' && trimmedRequirement !== '...';
+    })
     : [];
 
   const responsibilitiesList = job.responsibilities

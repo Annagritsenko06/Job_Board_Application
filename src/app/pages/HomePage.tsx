@@ -14,7 +14,7 @@ import heroImage from '../components/assets/checking-data-laptop.jpg';
 const EMPTY_FILTERS: JobFilters = {
   type: [],
   schedule: [],
-  qualification: [],
+  qualification: '',
   location: '',
   salaryMin: '',
   salaryMax: '',
@@ -99,7 +99,7 @@ export function HomePage() {
       params.set('is_remote', filters.type[0] === 'remote' ? 'true' : 'false');
     }
     filters.schedule.forEach((value) => params.append('employment_type', value));
-    filters.qualification.forEach((value) => params.append('qualification', value));
+    if (filters.qualification.trim()) params.set('qualification', filters.qualification.trim());
 
     const query = params.toString();
     const timeoutId = setTimeout(() => {

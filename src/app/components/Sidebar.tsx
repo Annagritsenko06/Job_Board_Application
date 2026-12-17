@@ -4,7 +4,7 @@ import { useState } from 'react';
 export interface JobFilters {
   type: string[];
   schedule: string[];
-  qualification: string[];
+  qualification: string;
   location: string;
   salaryMin: string;
   salaryMax: string;
@@ -18,7 +18,7 @@ interface SidebarProps {
   onFilterChange: (filters: JobFilters) => void;
 }
 
-type CheckboxCategory = 'type' | 'schedule' | 'qualification';
+type CheckboxCategory = 'type' | 'schedule';
 
 export function Sidebar({ filters, onFilterChange }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -36,7 +36,7 @@ export function Sidebar({ filters, onFilterChange }: SidebarProps) {
   };
 
   const updateTextFilter = (
-    field: 'location' | 'salaryMin' | 'salaryMax' | 'experienceMin' | 'experienceMax' | 'skills',
+    field: 'location' | 'salaryMin' | 'salaryMax' | 'experienceMin' | 'experienceMax' | 'skills' | 'qualification',
     value: string
   ) => {
     onFilterChange({ ...filters, [field]: value });
@@ -144,24 +144,13 @@ export function Sidebar({ filters, onFilterChange }: SidebarProps) {
 
       <div className="pt-6 border-t border-gray-200">
         <h4 className="font-medium text-gray-900 mb-3">Квалификация</h4>
-        <div className="space-y-2">
-          {[
-            { value: 'Начальный уровень', label: 'Начальный уровень' },
-            { value: 'Средний уровень', label: 'Средний уровень' },
-            { value: 'Высокий уровень', label: 'Высокий уровень' },
-            { value: 'Руководящий уровень', label: 'Руководящий уровень' }
-          ].map((option) => (
-            <label key={option.value} className="flex items-center space-x-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={filters.qualification.includes(option.value)}
-                onChange={() => handleCheckboxChange('qualification', option.value)}
-                className="w-4 h-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500"
-              />
-              <span className="text-gray-700">{option.label}</span>
-            </label>
-          ))}
-        </div>
+        <input
+          type="text"
+          value={filters.qualification}
+          onChange={(event) => updateTextFilter('qualification', event.target.value)}
+          placeholder="Например, Средний уровень"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-100"
+        />
       </div>
 
       <div className="pt-6 border-t border-gray-200">
@@ -214,7 +203,7 @@ export function Sidebar({ filters, onFilterChange }: SidebarProps) {
         onClick={() => onFilterChange({
           type: [],
           schedule: [],
-          qualification: [],
+          qualification: '',
           location: '',
           salaryMin: '',
           salaryMax: '',

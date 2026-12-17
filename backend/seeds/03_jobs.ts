@@ -231,7 +231,7 @@ function generateRequirements(title: string, experience: string): string {
     `Ответственность и инициативность`
   ];
   
-  return faker.helpers.arrayElements([...commonReqs, ...specificReqs], { min: 3, max: 5 }).join('\n• ') + '\n• ...';
+  return faker.helpers.arrayElements([...commonReqs, ...specificReqs], { min: 3, max: 5 }).join('\n• ');
 }
 
 function generateBenefits(): string {

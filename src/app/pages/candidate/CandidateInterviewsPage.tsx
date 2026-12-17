@@ -110,10 +110,8 @@ export function CandidateInterviewsPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedInterview, setSelectedInterview] = useState<Interview | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [pendingPage, setPendingPage] = useState(1);
-  const [acceptedPage, setAcceptedPage] = useState(1);
-  const [completedPage, setCompletedPage] = useState(1);
-  const [rejectedPage, setRejectedPage] = useState(1);
+  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'upcoming' | 'completed' | 'rejected' | 'cancelled'>('all');
+  const [currentPage, setCurrentPage] = useState(1);
   const { socket } = useRealtime();
 
   useEffect(() => {
@@ -137,6 +135,27 @@ export function CandidateInterviewsPage() {
   const acceptedInterviews = interviews.filter((i) => i.status === 'accepted');
   const completedInterviews = interviews.filter((i) => i.status === 'completed');
   const rejectedInterviews = interviews.filter((i) => i.status === 'rejected');
+  const cancelledInterviews = interviews.filter((i) => i.status === 'cancelled');
+
+  const filteredInterviews = interviews
+    .filter((interview) => {
+      if (filterStatus === 'pending') return interview.status === 'pending' || interview.status === 'scheduled';
+      if (filterStatus === 'upcoming') return interview.status === 'accepted';
+      if (filterStatus === 'completed') return interview.status === 'completed';
+      if (filterStatus === 'rejected') return interview.status === 'rejected';
+      if (filterStatus === 'cancelled') return interview.status === 'cancelled';
+      return true;
+    })
+    .sort((a, b) => new Date(a.date + 'T' + a.time).getTime() - new Date(b.date + 'T' + b.time).getTime());
+  const pagedInterviews = filteredInterviews.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const interviewFilters = [
+    { value: 'all', label: 'Все', count: interviews.length },
+    { value: 'pending', label: 'Ожидают ответа', count: pendingInterviews.length },
+    { value: 'upcoming', label: 'Предстоящие', count: acceptedInterviews.length },
+    { value: 'completed', label: 'Завершённые', count: completedInterviews.length },
+    { value: 'rejected', label: 'Отклонённые', count: rejectedInterviews.length },
+    { value: 'cancelled', label: 'Отменённые', count: cancelledInterviews.length }
+  ] as const;
 
   const statusLabels = { 
     pending: 'Ожидает ответа', 
@@ -219,178 +238,98 @@ export function CandidateInterviewsPage() {
           </div>
         </div>
 
-        {pendingInterviews.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Требуют ответа</h2>
-            <div className="grid grid-cols-1 gap-4">
-              {pendingInterviews.slice((pendingPage - 1) * PAGE_SIZE, pendingPage * PAGE_SIZE).map((interview) => (
-                <div key={interview.id} className="bg-white rounded-lg border border-orange-200 p-6 shadow-sm">
-                  <div className="flex items-start justify-between mb-4">
-                    <div>
-                      <div className="flex items-center space-x-2 mb-2">
-                        {getInterviewTypeBadge(interview.type)}
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[interview.status]}`}>
-                          {statusLabels[interview.status]}
-                        </span>
+        {interviews.length > 0 && (
+          <>
+            <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
+              <div className="flex flex-wrap gap-2">
+                {interviewFilters.map((filter) => (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    onClick={() => {
+                      setFilterStatus(filter.value);
+                      setCurrentPage(1);
+                    }}
+                    className={`px-4 py-2 rounded-lg transition-colors ${
+                      filterStatus === filter.value
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {filter.label} <span className="ml-1 opacity-75">{filter.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {pagedInterviews.length > 0 ? (
+              <div className="space-y-4">
+                {pagedInterviews.map((interview) => (
+                  <div key={interview.id} className="bg-white rounded-lg border border-gray-200 p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          {getInterviewTypeBadge(interview.type)}
+                          <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[interview.status]}`}>
+                            {statusLabels[interview.status]}
+                          </span>
+                        </div>
+                        <h2 className="text-lg font-semibold text-gray-900">{interview.jobTitle}</h2>
+                        <p className="text-sm text-gray-600">{interview.company}</p>
                       </div>
-                      <h3 className="text-lg font-semibold text-gray-900">{interview.jobTitle}</h3>
-                      <p className="text-sm text-gray-600">{interview.company}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedInterview(interview);
+                          setShowDetailsModal(true);
+                        }}
+                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
+                      >
+                        Подробнее
+                      </button>
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      <Calendar className="w-4 h-4" />
-                      <span>{new Date(interview.date).toLocaleDateString('ru-RU')}</span>
-                    </div>
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      <Clock className="w-4 h-4" />
-                      <span>{interview.time} · {interview.durationMinutes} мин.</span>
-                    </div>
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      {interview.isOnline ? (
-                        <><Video className="w-4 h-4" /><span>Онлайн</span></>
-                      ) : (
-                        <><MapPin className="w-4 h-4" /><span className="truncate">{interview.location}</span></>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-2 text-sm text-gray-600 mb-4">
-                    <User className="w-4 h-4" />
-                    <span>Рекрутер: {interview.recruiterName}</span>
-                  </div>
-
-                  {interview.notes && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
-                      <p className="text-sm text-blue-900">{interview.notes}</p>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-3">
-                    <button onClick={() => { setSelectedInterview(interview); setShowDetailsModal(true); }} className="flex-1 sm:flex-initial px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                      Подробнее
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <Pagination currentPage={pendingPage} totalPages={Math.ceil(pendingInterviews.length / PAGE_SIZE)} onPageChange={setPendingPage} />
-          </div>
-        )}
-
-        {acceptedInterviews.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Предстоящие</h2>
-            <div className="grid grid-cols-1 gap-4">
-              {acceptedInterviews.slice((acceptedPage - 1) * PAGE_SIZE, acceptedPage * PAGE_SIZE).map((interview) => (
-                <div key={interview.id} className="bg-white rounded-lg border border-gray-200 p-6">
-                  <div className="flex items-start justify-between mb-4">
-                    <div>
-                      <div className="flex items-center space-x-2 mb-2">
-                        {getInterviewTypeBadge(interview.type)}
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[interview.status]}`}>
-                          {statusLabels[interview.status]}
-                        </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5 text-sm text-gray-600">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-gray-400" />
+                        <span>{new Date(interview.date).toLocaleDateString('ru-RU')}</span>
                       </div>
-                      <h3 className="text-lg font-semibold text-gray-900">{interview.jobTitle}</h3>
-                      <p className="text-sm text-gray-600">{interview.company}</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      <Calendar className="w-4 h-4" />
-                      <span>{new Date(interview.date).toLocaleDateString('ru-RU')}</span>
-                    </div>
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      <Clock className="w-4 h-4" />
-                      <span>{interview.time} · {interview.durationMinutes} мин.</span>
-                    </div>
-                    <div className="flex items-center space-x-2 text-sm text-gray-600">
-                      {interview.isOnline ? (
-                        <><Video className="w-4 h-4" /><span>Онлайн</span></>
-                      ) : (
-                        <><MapPin className="w-4 h-4" /><span className="truncate">{interview.location}</span></>
-                      )}
-                    </div>
-                  </div>
-
-                  {interview.meetingLink && (
-                    <div className="mb-4">
-                      <a href={interview.meetingLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
-                        <Video className="w-4 h-4" />
-                        <span>Присоединиться к встрече</span>
-                      </a>
-                    </div>
-                  )}
-
-                  {interview.notes && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                      <p className="text-sm text-blue-900">{interview.notes}</p>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <Pagination currentPage={acceptedPage} totalPages={Math.ceil(acceptedInterviews.length / PAGE_SIZE)} onPageChange={setAcceptedPage} />
-          </div>
-        )}
-
-        {completedInterviews.length > 0 && (
-          <div>
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Завершенные</h2>
-            <div className="grid grid-cols-1 gap-4">
-              {completedInterviews.slice((completedPage - 1) * PAGE_SIZE, completedPage * PAGE_SIZE).map((interview) => (
-                <div key={interview.id} className="bg-white rounded-lg border border-gray-200 p-6 opacity-75">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center space-x-2 mb-2">
-                        {getInterviewTypeBadge(interview.type)}
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[interview.status]}`}>
-                          {statusLabels[interview.status]}
-                        </span>
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-gray-400" />
+                        <span>{interview.time} · {interview.durationMinutes} мин.</span>
                       </div>
-                      <h3 className="text-lg font-semibold text-gray-900">{interview.jobTitle}</h3>
-                      <p className="text-sm text-gray-600">{interview.company}</p>
-                      <p className="text-xs text-gray-500 mt-2">
-                        {new Date(interview.date).toLocaleDateString('ru-RU')} в {interview.time} · {interview.durationMinutes} мин.
-                      </p>
+                      <div className="flex items-center gap-2">
+                        {interview.isOnline
+                          ? <><Video className="w-4 h-4 text-gray-400" /><span>Онлайн</span></>
+                          : <><MapPin className="w-4 h-4 text-gray-400" /><span className="truncate">{interview.location}</span></>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <User className="w-4 h-4 text-gray-400" />
+                        <span>Рекрутер: {interview.recruiterName}</span>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <Pagination currentPage={completedPage} totalPages={Math.ceil(completedInterviews.length / PAGE_SIZE)} onPageChange={setCompletedPage} />
-          </div>
-        )}
 
-        {rejectedInterviews.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Отказано после собеседования</h2>
-            <div className="grid grid-cols-1 gap-4">
-              {rejectedInterviews.slice((rejectedPage - 1) * PAGE_SIZE, rejectedPage * PAGE_SIZE).map((interview) => (
-                <div key={interview.id} className="bg-white rounded-lg border border-red-200 p-6">
-                  <div className="flex items-center space-x-2 mb-2">
-                    {getInterviewTypeBadge(interview.type)}
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors.rejected}`}>
-                      {statusLabels.rejected}
-                    </span>
+                    {interview.notes && (
+                      <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <p className="text-sm text-blue-900">{interview.notes}</p>
+                      </div>
+                    )}
                   </div>
-                  <h3 className="text-lg font-semibold text-gray-900">{interview.jobTitle}</h3>
-                  <p className="text-sm text-gray-600">{interview.company}</p>
-                  <p className="text-sm text-gray-500 mt-2">
-                    {new Date(interview.date).toLocaleDateString('ru-RU')} в {interview.time}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <Pagination
-              currentPage={rejectedPage}
-              totalPages={Math.ceil(rejectedInterviews.length / PAGE_SIZE)}
-              onPageChange={setRejectedPage}
-            />
-          </div>
+                ))}
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={Math.ceil(filteredInterviews.length / PAGE_SIZE)}
+                  onPageChange={setCurrentPage}
+                />
+              </div>
+            ) : (
+              <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
+                <Calendar className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-xl font-semibold text-gray-900 mb-2">В этой категории собеседований нет</h3>
+                <p className="text-gray-600">Выберите другой фильтр, чтобы посмотреть собеседования</p>
+              </div>
+            )}
+          </>
         )}
 
         {interviews.length === 0 && !loading && (

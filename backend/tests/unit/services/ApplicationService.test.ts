@@ -239,7 +239,7 @@ describe('ApplicationService', () => {
   });
 
   describe('getCandidateApplications', () => {
-    it('should return applications for a candidate', async () => {
+    it('should include rejected applications for a candidate', async () => {
       const candidateId = 'candidate-id';
       const mockApplications = [
         { id: 'app-1', candidate_id: candidateId, job_id: 'job-1' },
@@ -251,7 +251,7 @@ describe('ApplicationService', () => {
       const result = await applicationService.getCandidateApplications(candidateId);
 
       expect(mockApplicationRepositoryInstance.findByCandidate).toHaveBeenCalledWith(candidateId);
-      expect(result).toEqual([mockApplications[0]]);
+      expect(result).toEqual(mockApplications);
     });
   });
 

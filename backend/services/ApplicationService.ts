@@ -111,9 +111,7 @@ export class ApplicationService {
   }
 
   async getCandidateApplications(candidateId: string): Promise<Application[]> {
-    const applications = await this.applicationRepository.findByCandidate(candidateId);
-
-    return applications.filter(app => app.status !== 'rejected');
+    return this.applicationRepository.findByCandidate(candidateId);
   }
 
   async getJobApplications(jobId: string): Promise<Application[]> {

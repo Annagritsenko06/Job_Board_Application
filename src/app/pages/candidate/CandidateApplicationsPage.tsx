@@ -109,6 +109,7 @@ export function CandidateApplicationsPage() {
     invited:                      'bg-green-100 text-green-800',
     offer:                        'bg-emerald-100 text-emerald-800',
     accepted:                     'bg-green-100 text-green-800',
+    rejected:                     'bg-red-100 text-red-800',
     tech_interview_scheduled:     'bg-yellow-100 text-yellow-800',
     employer_interview_scheduled: 'bg-orange-100 text-orange-800',
   };
@@ -119,12 +120,13 @@ export function CandidateApplicationsPage() {
     invited:                      'Приглашён на интервью',
     offer:                        'Предложен оффер',
     accepted:                     'Оффер принят',
+    rejected:                     'Отклонён',
     tech_interview_scheduled:     'Тех. собеседование',
     employer_interview_scheduled: 'Собеседование с работодателем',
   };
 
   const getApplicationStatus = (application: Application) => {
-    if (['offer', 'accepted'].includes(application.status)) return application.status;
+    if (['offer', 'accepted', 'rejected'].includes(application.status)) return application.status;
     const relatedInterviews = interviews
       .filter((interview) => interview.application_id === application.id && interview.status !== 'cancelled')
       .sort((a, b) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime());
@@ -248,7 +250,9 @@ export function CandidateApplicationsPage() {
                                   onClick={async () => {
                                     try {
                                       await api.post(`/applications/${application.id}/decline-offer`, {});
-                                      setApplications(applications.filter((app) => app.id !== application.id));
+                                      setApplications(applications.map(app =>
+                                        app.id === application.id ? { ...app, status: 'rejected' } : app
+                                      ));
                                     } catch (e: any) {
                                       setError(e.message);
                                     }
