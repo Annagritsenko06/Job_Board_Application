@@ -217,13 +217,23 @@ export class MessageRepository extends BaseRepository<Message, MessageAttributes
       throw new Error('Invalid user ID - cannot be empty');
     }
     
-    const messages = await this.findAll({
-      where: {
+    const where: any = {
+      [Op.or]: [
+        { sender_id: userId },
+        { receiver_id: userId }
+      ]
+    };
+    if (companyId) {
+      where[Op.and] = [{
         [Op.or]: [
-          { sender_id: userId },
-          { receiver_id: userId }
+          { job_id: null },
+          { '$job.company_id$': companyId }
         ]
-      },
+      }];
+    }
+
+    const messages = await this.findAll({
+      where,
       include: [
         { model: User, as: 'sender', attributes: ['id', 'name', 'avatar', 'role'] },
         { model: User, as: 'receiver', attributes: ['id', 'name', 'avatar', 'role'] },
@@ -231,7 +241,7 @@ export class MessageRepository extends BaseRepository<Message, MessageAttributes
           model: Job,
           as: 'job',
           attributes: ['id', 'title'],
-          ...(companyId ? { where: { company_id: companyId }, required: true } : {})
+          required: false
         }
       ],
       order: [['created_at', 'DESC']]
