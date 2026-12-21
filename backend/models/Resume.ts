@@ -26,11 +26,6 @@ export interface ResumeAttributes {
     language: string;
     level: string;
   }>;
-  certifications?: Array<{
-    name: string;
-    issuer: string;
-    date: string;
-  }>;
   is_primary: boolean;
   is_public: boolean;
   file_url?: string;
@@ -63,11 +58,6 @@ export class Resume extends Model<ResumeAttributes, ResumeCreationAttributes> im
   public languages!: Array<{
     language: string;
     level: string;
-  }>;
-  public certifications?: Array<{
-    name: string;
-    issuer: string;
-    date: string;
   }>;
   public is_primary!: boolean;
   public is_public!: boolean;
@@ -119,10 +109,6 @@ Resume.init(
       type: DataTypes.JSONB,
       allowNull: false,
       defaultValue: []
-    },
-    certifications: {
-      type: DataTypes.JSONB,
-      allowNull: true
     },
     is_primary: {
       type: DataTypes.BOOLEAN,

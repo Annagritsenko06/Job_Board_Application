@@ -18,8 +18,21 @@ interface Resume {
   title: string;
   summary?: string;
   skills?: string[];
-  experience?: string;
-  education?: string;
+  experience?: Array<{
+    company: string;
+    position: string;
+    start_date: string;
+    end_date?: string;
+    description: string;
+  }>;
+  education?: Array<{
+    institution: string;
+    degree: string;
+    field: string;
+    start_date: string;
+    end_date?: string;
+  }>;
+  languages?: Array<{ language: string; level: string }>;
   is_public: boolean;
   file_url?: string;
   created_at: string;
@@ -128,6 +141,38 @@ export function CandidateViewPage() {
                             <span key={skill} className="px-2 py-0.5 bg-orange-100 text-orange-800 rounded text-xs">{skill}</span>
                           ))}
                         </div>
+                      )}
+                      {!!resume.experience?.length && (
+                        <section className="mb-3">
+                          <h4 className="text-sm font-semibold text-gray-800 mb-1">Опыт работы</h4>
+                          <div className="space-y-2">
+                            {resume.experience.map((entry, index) => (
+                              <div key={`${entry.company}-${index}`} className="text-sm text-gray-600">
+                                <p className="font-medium text-gray-800">{entry.position} — {entry.company}</p>
+                                <p>{entry.start_date} — {entry.end_date || 'по настоящее время'}</p>
+                                {entry.description && <p>{entry.description}</p>}
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                      {!!resume.education?.length && (
+                        <section className="mb-3">
+                          <h4 className="text-sm font-semibold text-gray-800 mb-1">Образование</h4>
+                          <div className="space-y-1">
+                            {resume.education.map((entry, index) => (
+                              <p key={`${entry.institution}-${index}`} className="text-sm text-gray-600">
+                                {entry.degree}, {entry.field} — {entry.institution} ({entry.start_date}{entry.end_date ? ` — ${entry.end_date}` : ''})
+                              </p>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                      {!!resume.languages?.length && (
+                        <p className="mb-3 text-sm text-gray-600">
+                          <span className="font-semibold text-gray-800">Языки: </span>
+                          {resume.languages.map((entry) => `${entry.language} — ${entry.level}`).join(', ')}
+                        </p>
                       )}
                       {resume.created_at && (
                         <p className="text-xs text-gray-400">Добавлено {formatDate(resume.created_at)}</p>

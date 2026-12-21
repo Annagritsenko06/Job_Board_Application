@@ -45,7 +45,6 @@ export class Company
 
   public id!: string;
 
-  // Данные компании
   public name!: string;
   public short_name?: string;
   public unp?: string;
@@ -54,7 +53,6 @@ export class Company
   public legal_address?: string;
   public oked?: string;
   public oked_name?: string;
-  // Данные нашего приложения
   public logo_url?: string;
   public description?: string;
 

@@ -14,6 +14,7 @@ import { up as fixInterviewTypeEnum } from '../migrations/009_fix_interview_type
 import { up as addCompanyDetails } from '../migrations/011_add_company_details';
 import { up as addJobExperienceYears } from '../migrations/012_add_job_experience_years';
 import { up as addJobExperienceRange } from '../migrations/013_add_job_experience_range';
+import { up as removeResumeCertifications } from '../migrations/015_remove_resume_certifications';
 async function runMigrations() {
   const sequelize = new Sequelize({
     database: process.env.DB_NAME || 'jobboard',
@@ -70,6 +71,8 @@ async function runMigrations() {
     await addJobExperienceYears(queryInterface);
     console.log('Adding job experience range...');
     await addJobExperienceRange(queryInterface);
+    console.log('Removing resume certifications...');
+    await removeResumeCertifications(queryInterface);
 
     console.log('All migrations completed successfully!');
   } catch (error) {

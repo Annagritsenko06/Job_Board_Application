@@ -2,6 +2,11 @@
 import { AuthService } from '../../../services/AuthService';
 import { UserRepository } from '../../../repositories/UserRepository';
 import { User } from '../../../models/User';
+import { Application } from '../../../models/Application';
+import { Company } from '../../../models/Company';
+import { Job } from '../../../models/Job';
+import { UserCompany } from '../../../models/UserCompany';
+import { sequelize } from '../../../config/database';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { jest } from '@jest/globals';
@@ -254,5 +259,63 @@ describe('AuthService', () => {
     });
   });
 
+  describe('deleteAccount', () => {
+    it("deletes a candidate's own applications with the candidate account", async () => {
+      const userId = 'candidate-id';
+      const transaction = {
+        commit: jest.fn(),
+        rollback: jest.fn()
+      };
+      (sequelize as any).transaction = jest.fn().mockResolvedValue(transaction);
+      mockUserRepositoryInstance.findById.mockResolvedValue({
+        id: userId,
+        role: 'candidate'
+      } as any);
+
+      const destroyApplications = jest.spyOn(Application, 'destroy');
+
+      await authService.deleteAccount(userId);
+
+      expect(destroyApplications).toHaveBeenCalledWith({
+        where: { candidate_id: userId },
+        transaction
+      });
+      expect(transaction.commit).toHaveBeenCalled();
+    });
+
+    it.each(['recruiter', 'employer'])(
+      'preserves company jobs and applications when deleting a %s account',
+      async (role) => {
+        const userId = 'user-id';
+        const transaction = {
+          commit: jest.fn(),
+          rollback: jest.fn()
+        };
+        (sequelize as any).transaction = jest.fn().mockResolvedValue(transaction);
+        mockUserRepositoryInstance.findById.mockResolvedValue({
+          id: userId,
+          role
+        } as any);
+
+        const destroyJobs = jest.spyOn(Job, 'destroy');
+        const destroyApplications = jest.spyOn(Application, 'destroy');
+        const destroyCompanies = jest.spyOn(Company, 'destroy');
+        const destroyUserCompanies = jest.spyOn(UserCompany, 'destroy');
+
+        await authService.deleteAccount(userId);
+
+        expect(destroyJobs).not.toHaveBeenCalled();
+        expect(destroyApplications).not.toHaveBeenCalled();
+        expect(destroyCompanies).not.toHaveBeenCalled();
+        expect(destroyUserCompanies).toHaveBeenCalledWith({
+          where: { user_id: userId },
+          transaction
+        });
+        expect(mockUserRepositoryInstance.delete).toHaveBeenCalledWith(userId, { transaction });
+        expect(transaction.commit).toHaveBeenCalled();
+        expect(transaction.rollback).not.toHaveBeenCalled();
+      }
+    );
+  });
   
 });

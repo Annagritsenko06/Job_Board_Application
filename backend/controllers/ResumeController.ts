@@ -11,6 +11,38 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const CURRENT_PERIOD_PATTERN = /^(по настоящее время|настоящее время|сейчас)$/i;
+
+function isValidResumePeriod(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object') return false;
+
+  const { start_date, end_date } = entry as Record<string, unknown>;
+  if (typeof start_date !== 'string' || !MONTH_PATTERN.test(start_date)) return false;
+  if (end_date === undefined || end_date === null || end_date === '') return true;
+  if (typeof end_date !== 'string') return false;
+  if (CURRENT_PERIOD_PATTERN.test(end_date)) return true;
+
+  return MONTH_PATTERN.test(end_date) && end_date >= start_date;
+}
+
+function validateResumePeriods(data: Record<string, unknown>): string | null {
+  const fields = [
+    { key: 'experience', label: 'опыта работы' },
+    { key: 'education', label: 'образования' }
+  ];
+
+  for (const { key, label } of fields) {
+    const entries = data[key];
+    if (entries === undefined) continue;
+    if (!Array.isArray(entries) || !entries.every(isValidResumePeriod)) {
+      return `Проверьте даты ${label}: дата окончания не может быть раньше даты начала, а даты должны быть в формате ГГГГ-ММ.`;
+    }
+  }
+
+  return null;
+}
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
@@ -64,6 +96,11 @@ export class ResumeController {
     try {
       const candidateId = (req as any).user.id;
       const resumeData = { ...req.body, candidate_id: candidateId };
+      const periodError = validateResumePeriods(resumeData);
+      if (periodError) {
+        res.status(400).json({ success: false, error: periodError });
+        return;
+      }
 
       const resume = await resumeRepository.create(resumeData);
 
@@ -93,6 +130,12 @@ export class ResumeController {
 
       if (resume.candidate_id !== userId) {
         res.status(403).json({ success: false, error: 'Forbidden' });
+        return;
+      }
+
+      const periodError = validateResumePeriods(req.body);
+      if (periodError) {
+        res.status(400).json({ success: false, error: periodError });
         return;
       }
 

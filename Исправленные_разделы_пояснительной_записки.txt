@@ -1,0 +1,478 @@
+ИСПРАВЛЕННЫЕ ФРАГМЕНТЫ ПОЯСНИТЕЛЬНОЙ ЗАПИСКИ
+
+Этот файл содержит замены и дополнения только к разделам, где обнаружены расхождения с текущим проектом. Приложенный файл «Вставленный текст #1» не изменён. Остальные разделы можно оставить без изменений. Нумерацию листингов и приложений после вставки необходимо сверить со всей пояснительной запиской.
+
+
+1.2.1 Авторизация
+
+Функция login выполняет поиск пользователя по адресу электронной почты, проверяет наличие активной учётной записи и сопоставляет введённый пароль с сохранённым хешем с помощью bcrypt. При успешной проверке обновляется дата последнего входа и формируется JWT. В payload токена включаются идентификатор пользователя, электронная почта и роль. Срок действия задаётся переменной JWT_EXPIRES_IN; если она не указана, используется значение 7d.
+
+Функция verifyToken проверяет подпись и срок действия JWT, извлекает userId и загружает пользователя из базы данных. Неактивная или отсутствующая учётная запись не допускается. Все исключения внутри функции, включая ошибку поиска пользователя, преобразуются в ошибку «Invalid token». Секрет берётся из переменной JWT_SECRET; если она не задана, используется встроенное значение по умолчанию. JWT в этой реализации подписывается, а не шифруется.
+
+Листинг 3.1 – Реализация входа и проверки JWT
+
+async login(email: string, password: string): Promise<LoginResult> {
+  const user = await this.userRepository.findByEmail(email);
+  if (!user) {
+    throw new Error('Invalid email or password');
+  }
+
+  if (!user.is_active) {
+    throw new Error('Account is deactivated');
+  }
+
+  const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+  if (!isPasswordValid) {
+    throw new Error('Invalid email or password');
+  }
+
+  await this.userRepository.updateLastLogin(user.id);
+  const token = this.generateToken(user);
+
+  return { user, token };
+}
+
+async verifyToken(token: string): Promise<User> {
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+    const user = await this.userRepository.findById(decoded.userId);
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    if (!user.is_active) {
+      throw new Error('Account is deactivated');
+    }
+
+    return user;
+  } catch (error) {
+    throw new Error('Invalid token');
+  }
+}
+
+private generateToken(user: User): string {
+  return jwt.sign(
+    {
+      userId: user.id,
+      email: user.email,
+      role: user.role
+    },
+    JWT_SECRET,
+    { expiresIn: JWT_EXPIRES_IN as any }
+  );
+}
+
+
+1.2.4 Создание вакансий
+
+Создание вакансии доступно авторизованному пользователю с ролью рекрутера. Контроллер получает идентификатор рекрутера из проверенного токена, проверяет обязательные поля и диапазон опыта, устанавливает срок публикации по умолчанию — 30 дней — и передаёт в сервис статус published. Хотя в модели для вакансии по умолчанию задан статус draft, контроллер при создании явно устанавливает published.
+
+Сервис проверяет существование рекрутера и определяет company_id вакансии. Если company_id не передан, используется company_id из профиля рекрутера. Если он передан, сервис допускает его только при совпадении с company_id профиля рекрутера. Отдельного запроса для проверки существования компании сервис не выполняет; целостность внешнего ключа обеспечивает база данных. Важно: проверка сравнивает только company_id пользователя, а не полный список его связей в UserCompany.
+
+Листинг 3.4 – Создание вакансии
+
+createJob = async (req: Request, res: Response): Promise<void> => {
+  try {
+    this.validateRequiredJobFields(req.body);
+    const userId = (req as any).user.id;
+
+    const defaultExpiresAt = new Date();
+    defaultExpiresAt.setDate(defaultExpiresAt.getDate() + 30);
+
+    const experienceYearsMin = this.readExperienceYears(
+      req.body.experience_years_min,
+      'experience_years_min'
+    );
+    const experienceYearsMax = this.readExperienceYears(
+      req.body.experience_years_max,
+      'experience_years_max'
+    );
+    this.validateExperienceRange(experienceYearsMin, experienceYearsMax);
+
+    const jobData = {
+      ...req.body,
+      ...(experienceYearsMin !== undefined
+        ? { experience_years_min: experienceYearsMin }
+        : {}),
+      ...(experienceYearsMax !== undefined
+        ? { experience_years_max: experienceYearsMax }
+        : {}),
+      recruiter_id: userId,
+      status: 'published' as const,
+      expires_at: req.body.expires_at
+        ? new Date(req.body.expires_at)
+        : defaultExpiresAt
+    };
+
+    const job = await this.jobService.createJob(jobData);
+    res.status(201).json({ success: true, data: job });
+  } catch (error: any) {
+    const status = error.status || 400;
+    res.status(status).json({ success: false, error: error.message });
+  }
+};
+
+async createJob(data: JobCreationAttributes): Promise<Job> {
+  const recruiterId = (data as any).recruiter_id;
+  if (!recruiterId) {
+    const err: any = new Error('recruiter_id is required');
+    err.status = 400;
+    throw err;
+  }
+
+  const recruiter = await this.userRepository.findById(recruiterId);
+  if (!recruiter) {
+    const err: any = new Error('Recruiter not found');
+    err.status = 404;
+    throw err;
+  }
+
+  let companyId = (data as any).company_id;
+  if (!companyId) {
+    if (!recruiter.company_id) {
+      const err: any = new Error('Recruiter is not assigned to a company');
+      err.status = 422;
+      throw err;
+    }
+    companyId = recruiter.company_id;
+  } else if (recruiter.company_id !== companyId) {
+    const err: any = new Error('Recruiter does not have access to this company');
+    err.status = 403;
+    throw err;
+  }
+
+  const jobData = { ...(data as any) };
+  delete jobData.company;
+  jobData.company_id = companyId;
+
+  return this.jobRepository.create(jobData);
+}
+
+
+1.2.5 Фильтрация и поиск по каталогу
+
+Поиск возвращает только вакансии со статусом published. В первой части метода формируются условия по поисковой строке, локации, типу занятости, квалификации, зарплате и удалённому формату. Поисковая строка проверяется по названию и описанию вакансии, а также по названию компании без учёта регистра. Локация и квалификация ищутся по частичному совпадению; для типа занятости и квалификации можно передать несколько значений. Диапазон зарплаты проверяется на пересечение с диапазоном фильтра: верхняя граница зарплаты вакансии должна быть не ниже минимума фильтра, а нижняя граница — не выше его максимума. Булев фильтр удалённой работы применяется только при передаче значения.
+
+Метод разделён на два фрагмента: первый показывает формирование основных условий, второй — фильтрацию по опыту и навыкам и выполнение запроса.
+
+Листинг 3.5а – Формирование основных условий фильтрации вакансий (часть 1)
+
+async search(filters: {
+  query?: string;
+  location?: string;
+  employment_type?: string;
+  employment_types?: string[];
+  qualification?: string;
+  qualifications?: string[];
+  salary_min?: number;
+  salary_max?: number;
+  is_remote?: boolean;
+  skills?: string[];
+  experience_years_min?: number;
+  experience_years_max?: number;
+}, options?: FindOptions): Promise<Job[]> {
+  const where: any = { status: 'published' };
+  const textMatchGroups: WhereOptions[] = [];
+
+  if (filters.query) {
+    textMatchGroups.push({
+      [Op.or]: [
+        { title: { [Op.iLike]: `%${filters.query}%` } },
+        { description: { [Op.iLike]: `%${filters.query}%` } },
+        { '$company.name$': { [Op.iLike]: `%${filters.query}%` } }
+      ]
+    });
+  }
+
+  if (filters.location) {
+    where.location = { [Op.iLike]: `%${filters.location}%` };
+  }
+
+  if (filters.employment_types?.length) {
+    where.employment_type = { [Op.in]: filters.employment_types };
+  } else if (filters.employment_type) {
+    where.employment_type = filters.employment_type;
+  }
+
+  if (filters.qualifications?.length) {
+    textMatchGroups.push({
+      [Op.or]: filters.qualifications.map((qualification) => ({
+        qualification: { [Op.iLike]: `%${qualification}%` }
+      }))
+    });
+  } else if (filters.qualification) {
+    where.qualification = { [Op.iLike]: `%${filters.qualification}%` };
+  }
+
+  if (filters.salary_min !== undefined) {
+    where.salary_max = { [Op.gte]: filters.salary_min };
+  }
+  if (filters.salary_max !== undefined) {
+    where.salary_min = { [Op.lte]: filters.salary_max };
+  }
+  if (filters.is_remote !== undefined) {
+    where.is_remote = filters.is_remote;
+  }
+
+Во второй части метода фильтр опыта проверяет пересечение диапазонов, а не точное равенство. Если одна из границ опыта вакансии не задана, она может пройти соответствующую проверку. Для навыков используется поиск по частичному совпадению; достаточно совпадения одного из переданных навыков. Группы текстовых условий объединяются через AND. Затем вакансии сортируются по дате создания от новых к старым; вместе с каждой вакансией загружается название компании.
+
+Листинг 3.5б – Фильтрация по опыту и навыкам, выполнение запроса (часть 2)
+
+  if (filters.experience_years_min !== undefined) {
+    textMatchGroups.push({
+      [Op.or]: [
+        { experience_years_max: { [Op.gte]: filters.experience_years_min } },
+        { experience_years_max: null }
+      ]
+    });
+  }
+  if (filters.experience_years_max !== undefined) {
+    textMatchGroups.push({
+      [Op.or]: [
+        { experience_years_min: { [Op.lte]: filters.experience_years_max } },
+        { experience_years_min: null }
+      ]
+    });
+  }
+
+  const skills = filters.skills?.map((skill) => skill.trim()).filter(Boolean) ?? [];
+  if (skills.length > 0) {
+    textMatchGroups.push({
+      [Op.or]: skills.map((skill) =>
+        sequelizeWhere(fn('array_to_string', col('skills'), ','), {
+          [Op.iLike]: `%${skill}%`
+        })
+      )
+    });
+  }
+
+  if (textMatchGroups.length) {
+    where[Op.and] = textMatchGroups;
+  }
+
+  return this.findAll({
+    where,
+    include: [{
+      model: Company,
+      as: 'company',
+      attributes: ['id', 'name']
+    }],
+    order: [['created_at', 'DESC']],
+    ...options
+  });
+}
+
+Листинг 3.6 – Поиск вакансии по идентификатору
+
+Метод findById загружает вакансию и связанную с ней компанию, выбирая для компании только идентификатор и название. Данные рекрутера этим методом не подгружаются.
+
+async findById(id: string, options?: FindOptions): Promise<Job | null> {
+  return super.findById(id, {
+    include: [{
+      model: Company,
+      as: 'company',
+      attributes: ['id', 'name']
+    }],
+    ...options
+  });
+}
+
+Удалить из прежнего листинга 3.6 include с User и alias recruiter. В модели Job связь recruiter использует company_id, который в базе ссылается на companies, поэтому эту связь нельзя описывать как корректную связь вакансии с рекрутером.
+
+
+1.2.8 Получение списка чатов пользователя
+
+Функция получает сообщения, в которых пользователь является отправителем или получателем, загружает данные отправителя, получателя и связанной вакансии и сортирует сообщения от новых к старым. Чаты группируются по паре «собеседник — вакансия»; сообщения без вакансии попадают в отдельный чат с этим собеседником. Для каждого нового чата отдельным запросом подсчитываются непрочитанные сообщения. Поэтому при большом числе чатов количество запросов на подсчёт также растёт.
+
+При передаче companyId сообщения дополнительно ограничиваются вакансиями указанной компании. Если companyId не задан, такого ограничения нет.
+
+Листинг 3.8 – Получение списка чатов
+
+async getUserChats(userId: string, companyId?: string): Promise<any[]> {
+  if (!userId || userId === 'undefined' || userId === 'null' || userId.trim() === '') {
+    throw new Error('Invalid user ID - cannot be empty');
+  }
+
+  const messages = await this.findAll({
+    where: {
+      [Op.or]: [
+        { sender_id: userId },
+        { receiver_id: userId }
+      ]
+    },
+    include: [
+      { model: User, as: 'sender', attributes: ['id', 'name', 'avatar', 'role'] },
+      { model: User, as: 'receiver', attributes: ['id', 'name', 'avatar', 'role'] },
+      {
+        model: Job,
+        as: 'job',
+        attributes: ['id', 'title'],
+        ...(companyId ? { where: { company_id: companyId }, required: true } : {})
+      }
+    ],
+    order: [['created_at', 'DESC']]
+  });
+
+  const chatMap = new Map<string, any>();
+
+  for (const msg of messages as any) {
+    const partner = msg.sender_id === userId ? msg.receiver : msg.sender;
+    if (!partner || !partner.id) continue;
+
+    const jobKey = msg.job_id || 'no-job';
+    const chatKey = `${partner.id}_${jobKey}`;
+
+    if (!chatMap.has(chatKey)) {
+      const unreadCount = await this.count({
+        where: {
+          sender_id: partner.id,
+          receiver_id: userId,
+          is_read: false,
+          ...(msg.job_id ? { job_id: msg.job_id } : {})
+        }
+      });
+
+      chatMap.set(chatKey, {
+        id: chatKey,
+        partner_id: partner.id,
+        partner_name: partner.name,
+        partner_avatar: partner.avatar,
+        partner_role: partner.role,
+        last_message: msg.content,
+        last_message_time: msg.created_at,
+        created_at: msg.created_at || msg.updated_at,
+        unread_count: unreadCount,
+        job_id: msg.job_id,
+        job_title: msg.job?.title || null
+      });
+    }
+  }
+
+  return Array.from(chatMap.values());
+}
+
+
+1.2.10 Приглашение на собеседование
+
+Создать собеседование может авторизованный рекрутер. Помимо проверки обязательных полей и типа встречи контроллер проверяет, что дата корректна и находится в будущем, часовой пояс имеет допустимое значение, длительность равна 30 или 60 минутам, а время встречи — в диапазоне с 06:00 до 22:00 с учётом часового пояса.
+
+Контроллер проверяет существование кандидата, а при наличии — отклика и вакансии, а также соответствие отклика указанному кандидату и вакансии. Компания определяется из вакансии или отклика, а если определить её не удалось — из основной компании интервьюера. В транзакции проверяется наличие уже назначенного собеседования того же типа по этой вакансии и временных пересечений у кандидата или интервьюера. При успешном создании обновляется статус связанного отклика с pending или reviewing на interview.
+
+После создания отправляется сообщение-приглашение. Ошибка отправки логируется, но не отменяет собеседование: клиент всё равно получает ответ 201.
+
+
+1.2.11 Просмотр и заполнение резюме
+
+Метод findByCandidate возвращает резюме кандидата, сортируя их сначала по признаку is_primary, затем по дате создания от новых к старым.
+
+При создании и редактировании резюме backend дополнительно проверяет периоды опыта работы и образования. Даты должны соответствовать формату ГГГГ-ММ; дата окончания не может быть раньше даты начала. Пустая дата окончания допускается для текущего периода. Проверка выполняется и на frontend, и на backend; при ошибке API возвращает код 400.
+
+Листинг 3.10а – Проверка периодов опыта и образования на backend
+
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const CURRENT_PERIOD_PATTERN = /^(по настоящее время|настоящее время|сейчас)$/i;
+
+function isValidResumePeriod(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object') return false;
+
+  const { start_date, end_date } = entry as Record<string, unknown>;
+  if (typeof start_date !== 'string' || !MONTH_PATTERN.test(start_date)) return false;
+  if (end_date === undefined || end_date === null || end_date === '') return true;
+  if (typeof end_date !== 'string') return false;
+  if (CURRENT_PERIOD_PATTERN.test(end_date)) return true;
+
+  return MONTH_PATTERN.test(end_date) && end_date >= start_date;
+}
+
+function validateResumePeriods(data: Record<string, unknown>): string | null {
+  const fields = [
+    { key: 'experience', label: 'опыта работы' },
+    { key: 'education', label: 'образования' }
+  ];
+
+  for (const { key, label } of fields) {
+    const entries = data[key];
+    if (entries === undefined) continue;
+    if (!Array.isArray(entries) || !entries.every(isValidResumePeriod)) {
+      return `Проверьте даты ${label}: дата окончания не может быть раньше даты начала, а даты должны быть в формате ГГГГ-ММ.`;
+    }
+  }
+
+  return null;
+}
+
+
+1.2.12 Изменение списка компаний рекрутера
+
+Описанная форма находится в административном интерфейсе управления пользователями: администратор выбирает связанные с рекрутером компании и назначает одну из них основной. Сохранение выполняется через административный API; пользователь без роли администратора не может вызвать этот маршрут.
+
+Удалить из исходного раздела заключительную фразу «Реализация одобрения вакансии работодателем представлена в приложении Е» — она не относится к описанию этого интерфейса.
+
+
+1.2.13 Найм кандидата
+
+Рекрутер отправляет оффер для существующего отклика, а работодатель — для собеседования. В обоих случаях для существующего отклика сервис проверяет, что кандидат завершил собеседование с работодателем, и переводит отклик в статус offer.
+
+Если у собеседования работодателя нет связанного отклика, контроллер проверяет наличие вакансии, создаёт отклик со статусом offer и привязывает его к собеседованию. В этой ветке новый отклик создаётся напрямую в контроллере, поэтому проверка завершённого собеседования из метода ApplicationService.sendOffer не вызывается.
+
+При отправке от работодателя отдельное уведомление направляется рекрутеру, проводившему собеседование. Кандидату отправляется системное сообщение с названием вакансии, но текст этого сообщения не включает recruiter_notes. Ошибки отправки сообщений логируются и не отменяют изменение отклика. При успешном завершении возвращается HTTP 200.
+
+
+1.2.16 Удаление учётных записей
+
+Удаление выполняется в транзакции. Удаляются связанные с пользователем собеседования, резюме, избранное и сообщения, а также связи UserCompany и учётная запись. Если удаляется кандидат, удаляются его собственные отклики и сообщения, связанные с ними.
+
+При удалении рекрутера или работодателя компании, вакансии и отклики кандидатов на эти вакансии сохраняются. Удаляются только связи удаляемого пользователя с компаниями; другие пользователи могут продолжать работать с вакансиями этих компаний.
+
+
+1.2.17 Статистика и аналитика системы
+
+Удалите из записки описание и листинг 3.14 метода InterviewRepository.getStats: в текущем проекте такого метода нет. Не путайте его с методом JobRepository.getStats, который существует, но считает вакансии по статусам.
+
+Метод getStatsByJob реализован в ApplicationRepository. Он параллельно подсчитывает общее количество откликов по вакансии и количества откликов со статусами pending, reviewing, interview и rejected.
+
+Листинг 3.15 – Статистика откликов по вакансии
+
+async getStatsByJob(jobId: string): Promise<{
+  total: number;
+  pending: number;
+  reviewing: number;
+  interview: number;
+  rejected: number;
+}> {
+  const [total, pending, reviewing, interview, rejected] = await Promise.all([
+    this.count({ where: { job_id: jobId } }),
+    this.count({ where: { job_id: jobId, status: 'pending' } }),
+    this.count({ where: { job_id: jobId, status: 'reviewing' } }),
+    this.count({ where: { job_id: jobId, status: 'interview' } }),
+    this.count({ where: { job_id: jobId, status: 'rejected' } })
+  ]);
+
+  return { total, pending, reviewing, interview, rejected };
+}
+
+
+1.2.18 Поиск компании через API DaData
+
+Функция searchCompany принимает поисковую строку. Если строка пустая или содержит менее двух символов, возвращается пустой список. В противном случае backend отправляет POST-запрос в DaData с параметрами query и count: 10, используя токен из DADATA_API_KEY. При ошибке HTTP-запроса выбрасывается исключение с кодом ответа.
+
+Ответ преобразуется во внутренний формат приложения: извлекаются название, краткое название, УНП, статус, дата регистрации, адрес и код ОКЭД. Название ОКЭД в текущей реализации не заполняется: поле okedName возвращается как undefined.
+
+В листинге 3.16 в строке тела запроса следует указать count: 10, а не ount: 10.
+
+
+1.2.19 Отправка запроса модели искусственного интеллекта через Cloudflare Workers AI
+
+Генерация черновика вакансии запускается из формы создания вакансии запросом POST /api/jobs/ai-draft. Маршрут доступен авторизованному пользователю с ролью рекрутера. Frontend и backend проверяют название вакансии и допустимость переданного диапазона опыта; backend также проверяет типы и диапазоны значений.
+
+Запрос к Cloudflare выполняется backend по HTTPS. CLOUDFLARE_ACCOUNT_ID и CLOUDFLARE_API_TOKEN читаются из переменных окружения и не передаются браузеру. Сервис передаёт модели инструкцию и данные вакансии, требует JSON-ответ и последовательно пробует настроенные модели при сетевых ошибках, неподдерживаемом ответе, некорректном JSON и большинстве HTTP-ошибок. При HTTP 401 сервис сразу прекращает попытки и возвращает ошибку авторизации.
+
+Ответ проверяется на наличие непустых description, requirements и responsibilities, а также массива skills, состоящего из строк. Текстовые поля могут быть строками или массивами строк; массив преобразуется в текст с переводами строк. Навыки обрезаются до 20 элементов. Возвращаемое поле benefits берётся из входных данных работодателя, а не из ответа модели. Результат возвращается в форму для проверки и редактирования; вакансия сохраняется только после отдельного действия пользователя.
+
+
+ПРИМЕЧАНИЯ ПО НУМЕРАЦИИ
+
+1. В исходном разделе 1.2.11 одновременно указаны листинги 3.25 и 3.10 для одной функции. Оставьте одну корректную ссылку.
+2. После удаления несуществующего InterviewRepository.getStats проверьте нумерацию листингов 3.14 и далее.
+3. Проверьте соответствие ссылок на приложения: в конце раздела про интерфейс компаний сейчас ошибочно упоминается одобрение вакансии работодателем.

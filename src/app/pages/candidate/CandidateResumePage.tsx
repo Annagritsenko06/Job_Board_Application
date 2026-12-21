@@ -9,6 +9,9 @@ interface Resume {
   title: string;
   summary?: string;
   skills: string[];
+  experience: ExperienceEntry[];
+  education: EducationEntry[];
+  languages: LanguageEntry[];
   is_primary: boolean;
   is_public: boolean;
   created_at: string;
@@ -16,11 +19,250 @@ interface Resume {
   file_url?: string;
 }
 
+interface ExperienceEntry {
+  company: string;
+  position: string;
+  start_date: string;
+  end_date?: string;
+  description: string;
+}
+
+interface EducationEntry {
+  institution: string;
+  degree: string;
+  field: string;
+  start_date: string;
+  end_date?: string;
+}
+
+interface LanguageEntry {
+  language: string;
+  level: string;
+}
+
 interface ResumeForm {
   title: string;
   summary: string;
   skills: string;
   is_public: boolean;
+  experience: ExperienceEntry[];
+  education: EducationEntry[];
+  languages: LanguageEntry[];
+}
+
+const createEmptyResumeForm = (): ResumeForm => ({
+  title: '',
+  summary: '',
+  skills: '',
+  is_public: true,
+  experience: [],
+  education: [],
+  languages: [],
+});
+
+const isExperienceEmpty = (entry: ExperienceEntry) =>
+  !entry.company.trim() && !entry.position.trim() && !entry.start_date &&
+  !entry.end_date && !entry.description.trim();
+
+const isEducationEmpty = (entry: EducationEntry) =>
+  !entry.institution.trim() && !entry.degree.trim() && !entry.field.trim() &&
+  !entry.start_date && !entry.end_date;
+
+const isLanguageEmpty = (entry: LanguageEntry) =>
+  !entry.language.trim() && !entry.level.trim();
+
+const isValidMonth = (value: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+
+const isValidPeriod = (startDate: string, endDate?: string) =>
+  isValidMonth(startDate) &&
+  (!endDate || /^(по настоящее время|настоящее время|сейчас)$/i.test(endDate) ||
+    (isValidMonth(endDate) && endDate >= startDate));
+
+const normalizeExistingEndDate = (date?: string) =>
+  date && /^(по настоящее время|настоящее время|сейчас)$/i.test(date) ? '' : date || '';
+
+function validateResumeDetails(form: ResumeForm): string | null {
+  if (form.experience.some((entry) => !isExperienceEmpty(entry) &&
+    (!entry.company.trim() || !entry.position.trim() || !entry.start_date))) {
+    return 'Для каждого места работы укажите компанию, должность и дату начала.';
+  }
+  if (form.experience.some((entry) => !isExperienceEmpty(entry) &&
+    !isValidPeriod(entry.start_date, entry.end_date))) {
+    return 'В опыте работы дата окончания не может быть раньше даты начала.';
+  }
+  if (form.education.some((entry) => !isEducationEmpty(entry) &&
+    (!entry.institution.trim() || !entry.degree.trim() || !entry.field.trim() || !entry.start_date))) {
+    return 'Для каждого места обучения укажите учебное заведение, квалификацию, специальность и дату начала.';
+  }
+  if (form.education.some((entry) => !isEducationEmpty(entry) &&
+    !isValidPeriod(entry.start_date, entry.end_date))) {
+    return 'В образовании дата окончания не может быть раньше даты начала.';
+  }
+  if (form.languages.some((entry) => !isLanguageEmpty(entry) &&
+    (!entry.language.trim() || !entry.level.trim()))) {
+    return 'Для каждого языка укажите название и уровень владения.';
+  }
+  return null;
+}
+
+function normalizeExperience(entries: ExperienceEntry[]) {
+  return entries.filter((entry) => !isExperienceEmpty(entry)).map((entry) => ({
+    company: entry.company.trim(),
+    position: entry.position.trim(),
+    start_date: entry.start_date,
+    end_date: entry.end_date || undefined,
+    description: entry.description.trim(),
+  }));
+}
+
+function normalizeEducation(entries: EducationEntry[]) {
+  return entries.filter((entry) => !isEducationEmpty(entry)).map((entry) => ({
+    institution: entry.institution.trim(),
+    degree: entry.degree.trim(),
+    field: entry.field.trim(),
+    start_date: entry.start_date,
+    end_date: entry.end_date || undefined,
+  }));
+}
+
+function normalizeLanguages(entries: LanguageEntry[]) {
+  return entries.filter((entry) => !isLanguageEmpty(entry)).map((entry) => ({
+    language: entry.language.trim(),
+    level: entry.level.trim(),
+  }));
+}
+
+const inputClassName = 'w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500';
+
+function ResumeStructuredFields({
+  form,
+  onChange,
+}: {
+  form: ResumeForm;
+  onChange: (form: ResumeForm) => void;
+}) {
+  const updateExperience = (index: number, field: keyof ExperienceEntry, value: string) => {
+    onChange({
+      ...form,
+      experience: form.experience.map((entry, entryIndex) =>
+        entryIndex === index ? { ...entry, [field]: value } : entry
+      ),
+    });
+  };
+  const updateEducation = (index: number, field: keyof EducationEntry, value: string) => {
+    onChange({
+      ...form,
+      education: form.education.map((entry, entryIndex) =>
+        entryIndex === index ? { ...entry, [field]: value } : entry
+      ),
+    });
+  };
+  const updateLanguage = (index: number, field: keyof LanguageEntry, value: string) => {
+    onChange({
+      ...form,
+      languages: form.languages.map((entry, entryIndex) =>
+        entryIndex === index ? { ...entry, [field]: value } : entry
+      ),
+    });
+  };
+  const sectionClassName = 'border-t border-gray-200 pt-4';
+  const headingClassName = 'font-semibold text-gray-900';
+  const labelClassName = 'block text-sm font-medium text-gray-700 mb-1';
+  const addButtonClassName = 'text-sm font-medium text-orange-600 hover:text-orange-700';
+
+  return (
+    <div className="space-y-5">
+      <section className={sectionClassName}>
+        <div className="flex items-center justify-between mb-3">
+          <h4 className={headingClassName}>Опыт работы</h4>
+          <button type="button" className={addButtonClassName} onClick={() => onChange({
+            ...form,
+            experience: [...form.experience, { company: '', position: '', start_date: '', end_date: '', description: '' }],
+          })}>
+            + Добавить место работы
+          </button>
+        </div>
+        {form.experience.map((entry, index) => (
+          <fieldset key={index} className="mb-3 rounded-lg border border-gray-200 p-3">
+            <div className="mb-3 flex justify-end">
+              <button type="button" aria-label="Удалить место работы" onClick={() => onChange({
+                ...form,
+                experience: form.experience.filter((_, entryIndex) => entryIndex !== index),
+              })} className="text-sm text-red-600 hover:text-red-700">
+                Удалить
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label><span className={labelClassName}>Компания *</span><input required value={entry.company} onChange={(event) => updateExperience(index, 'company', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Должность *</span><input required value={entry.position} onChange={(event) => updateExperience(index, 'position', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Дата начала *</span><input required type="month" value={entry.start_date} onChange={(event) => updateExperience(index, 'start_date', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Дата окончания</span><input type="month" value={entry.end_date || ''} onChange={(event) => updateExperience(index, 'end_date', event.target.value)} className={inputClassName} /></label>
+              <label className="sm:col-span-2"><span className={labelClassName}>Описание</span><textarea rows={2} value={entry.description} onChange={(event) => updateExperience(index, 'description', event.target.value)} className={inputClassName} /></label>
+            </div>
+          </fieldset>
+        ))}
+        {form.experience.length === 0 && <p className="text-sm text-gray-500">Добавьте места работы, если хотите указать опыт.</p>}
+      </section>
+
+      <section className={sectionClassName}>
+        <div className="flex items-center justify-between mb-3">
+          <h4 className={headingClassName}>Образование</h4>
+          <button type="button" className={addButtonClassName} onClick={() => onChange({
+            ...form,
+            education: [...form.education, { institution: '', degree: '', field: '', start_date: '', end_date: '' }],
+          })}>
+            + Добавить образование
+          </button>
+        </div>
+        {form.education.map((entry, index) => (
+          <fieldset key={index} className="mb-3 rounded-lg border border-gray-200 p-3">
+            <div className="mb-3 flex justify-end">
+              <button type="button" aria-label="Удалить образование" onClick={() => onChange({
+                ...form,
+                education: form.education.filter((_, entryIndex) => entryIndex !== index),
+              })} className="text-sm text-red-600 hover:text-red-700">
+                Удалить
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label><span className={labelClassName}>Учебное заведение *</span><input required value={entry.institution} onChange={(event) => updateEducation(index, 'institution', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Степень / квалификация *</span><input required value={entry.degree} onChange={(event) => updateEducation(index, 'degree', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Специальность *</span><input required value={entry.field} onChange={(event) => updateEducation(index, 'field', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Дата начала *</span><input required type="month" value={entry.start_date} onChange={(event) => updateEducation(index, 'start_date', event.target.value)} className={inputClassName} /></label>
+              <label><span className={labelClassName}>Дата окончания</span><input type="month" value={entry.end_date || ''} onChange={(event) => updateEducation(index, 'end_date', event.target.value)} className={inputClassName} /></label>
+            </div>
+          </fieldset>
+        ))}
+        {form.education.length === 0 && <p className="text-sm text-gray-500">Добавьте учебное заведение, если хотите указать образование.</p>}
+      </section>
+
+      <section className={sectionClassName}>
+        <div className="flex items-center justify-between mb-3">
+          <h4 className={headingClassName}>Языки</h4>
+          <button type="button" className={addButtonClassName} onClick={() => onChange({
+            ...form,
+            languages: [...form.languages, { language: '', level: '' }],
+          })}>
+            + Добавить язык
+          </button>
+        </div>
+        {form.languages.map((entry, index) => (
+          <div key={index} className="mb-3 flex items-end gap-3">
+            <label className="flex-1"><span className={labelClassName}>Язык *</span><input required value={entry.language} onChange={(event) => updateLanguage(index, 'language', event.target.value)} className={inputClassName} /></label>
+            <label className="flex-1"><span className={labelClassName}>Уровень *</span><input required value={entry.level} onChange={(event) => updateLanguage(index, 'level', event.target.value)} placeholder="Например, B2" className={inputClassName} /></label>
+            <button type="button" aria-label="Удалить язык" onClick={() => onChange({
+              ...form,
+              languages: form.languages.filter((_, entryIndex) => entryIndex !== index),
+            })} className="pb-2 text-sm text-red-600 hover:text-red-700">
+              Удалить
+            </button>
+          </div>
+        ))}
+        {form.languages.length === 0 && <p className="text-sm text-gray-500">Добавьте языки и уровень владения ими.</p>}
+      </section>
+
+    </div>
+  );
 }
 
 export function CandidateResumePage() {
@@ -36,12 +278,7 @@ export function CandidateResumePage() {
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetId = useRef<string | null>(null);
-  const [form, setForm] = useState<ResumeForm>({
-    title: '',
-    summary: '',
-    skills: '',
-    is_public: true,
-  });
+  const [form, setForm] = useState<ResumeForm>(createEmptyResumeForm);
 
   useEffect(() => {
     loadResumes();
@@ -99,20 +336,25 @@ export function CandidateResumePage() {
         .split(',')
         .map(s => s.trim())
         .filter(Boolean);
+      const detailsError = validateResumeDetails(form);
+      if (detailsError) {
+        setError(detailsError);
+        return;
+      }
 
       const resume = await api.post<Resume>('/resumes', {
         title: form.title,
         summary: form.summary,
         skills,
         is_public: form.is_public,
-        experience: [],
-        education: [],
-        languages: [],
+        experience: normalizeExperience(form.experience),
+        education: normalizeEducation(form.education),
+        languages: normalizeLanguages(form.languages),
       });
 
       setResumes(prev => [resume, ...prev]);
       setShowCreateModal(false);
-      setForm({ title: '', summary: '', skills: '', is_public: true });
+      setForm(createEmptyResumeForm());
     } catch (e: any) {
       setError(translateErrorMessage(e));
     } finally {
@@ -154,6 +396,15 @@ export function CandidateResumePage() {
       summary: resume.summary || '',
       skills: resume.skills.join(', '),
       is_public: resume.is_public,
+      experience: (resume.experience || []).map((entry) => ({
+        ...entry,
+        end_date: normalizeExistingEndDate(entry.end_date),
+      })),
+      education: (resume.education || []).map((entry) => ({
+        ...entry,
+        end_date: normalizeExistingEndDate(entry.end_date),
+      })),
+      languages: (resume.languages || []).map((entry) => ({ ...entry })),
     });
     setShowEditModal(true);
   };
@@ -168,18 +419,26 @@ export function CandidateResumePage() {
         .split(',')
         .map(s => s.trim())
         .filter(Boolean);
+      const detailsError = validateResumeDetails(form);
+      if (detailsError) {
+        setError(detailsError);
+        return;
+      }
 
       const updated = await api.put<Resume>(`/resumes/${editingResume.id}`, {
         title: form.title,
         summary: form.summary,
         skills,
         is_public: form.is_public,
+        experience: normalizeExperience(form.experience),
+        education: normalizeEducation(form.education),
+        languages: normalizeLanguages(form.languages),
       });
 
       setResumes(prev => prev.map(r => r.id === editingResume.id ? updated : r));
       setShowEditModal(false);
       setEditingResume(null);
-      setForm({ title: '', summary: '', skills: '', is_public: true });
+      setForm(createEmptyResumeForm());
     } catch (e: any) {
       setError(translateErrorMessage(e));
     } finally {
@@ -274,6 +533,32 @@ export function CandidateResumePage() {
                       </div>
                     )}
 
+                    {!!resume.experience?.length && (
+                      <div className="mb-3 text-sm text-gray-700">
+                        <p className="mb-1 font-medium">Опыт работы</p>
+                        {resume.experience.map((entry, index) => (
+                          <p key={`${entry.company}-${index}`} className="text-gray-600">
+                            {entry.position} — {entry.company} ({entry.start_date} — {entry.end_date || 'по настоящее время'})
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {!!resume.education?.length && (
+                      <div className="mb-3 text-sm text-gray-700">
+                        <p className="mb-1 font-medium">Образование</p>
+                        {resume.education.map((entry, index) => (
+                          <p key={`${entry.institution}-${index}`} className="text-gray-600">
+                            {entry.degree}, {entry.field} — {entry.institution}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {!!resume.languages?.length && (
+                      <p className="mb-3 text-sm text-gray-600">
+                        <span className="font-medium text-gray-700">Языки: </span>
+                        {resume.languages.map((entry) => `${entry.language} — ${entry.level}`).join(', ')}
+                      </p>
+                    )}
                     <p className="text-xs text-gray-500 mb-3">
                       Создано {formatDate(resume.created_at ?? resume.createdAt)}
                     </p>
@@ -394,6 +679,8 @@ export function CandidateResumePage() {
                 />
               </div>
 
+              <ResumeStructuredFields form={form} onChange={setForm} />
+
               <div className="flex items-center space-x-3">
                 <input
                   type="checkbox"
@@ -484,6 +771,8 @@ export function CandidateResumePage() {
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
               </div>
+
+              <ResumeStructuredFields form={form} onChange={setForm} />
 
               <div className="flex items-center space-x-3">
                 <input

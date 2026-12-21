@@ -175,18 +175,25 @@ async deleteAccount(userId: string): Promise<void> {
   
   try {
     const { Application } = await import('../models/Application');
-    const applications = await Application.findAll({
-      where: { candidate_id: userId },
-      attributes: ['id'],
-      transaction
-    });
-    
-    const applicationIds = applications.map(a => a.id);
-    
-    if (applicationIds.length > 0) {
-      const { Message } = await import('../models/Message');
-      await Message.destroy({
-        where: { application_id: applicationIds },
+    if (user.role !== 'recruiter' && user.role !== 'employer') {
+      const applications = await Application.findAll({
+        where: { candidate_id: userId },
+        attributes: ['id'],
+        transaction
+      });
+
+      const applicationIds = applications.map(a => a.id);
+
+      if (applicationIds.length > 0) {
+        const { Message } = await import('../models/Message');
+        await Message.destroy({
+          where: { application_id: applicationIds },
+          transaction
+        });
+      }
+
+      await Application.destroy({
+        where: { candidate_id: userId },
         transaction
       });
     }
@@ -223,11 +230,6 @@ async deleteAccount(userId: string): Promise<void> {
       transaction 
     });
 
-    await Application.destroy({ 
-      where: { candidate_id: userId },
-      transaction 
-    });
-
     const { Resume } = await import('../models/Resume');
     await Resume.destroy({ 
       where: { candidate_id: userId },
@@ -251,61 +253,12 @@ async deleteAccount(userId: string): Promise<void> {
         [Op.or]: [
           { sender_id: userId },
           { receiver_id: userId }
-        ],
-        interview_id: null,
-        application_id: null
+        ]
       },
       transaction 
     });
 
     const { UserCompany } = await import('../models/UserCompany');
-    const userCompanies = await UserCompany.findAll({
-      where: { user_id: userId },
-      attributes: ['company_id'],
-      transaction
-    });
-    
-    const companyIds = userCompanies.map(uc => uc.company_id);
-    
-    if (companyIds.length > 0 && (user.role === 'recruiter' || user.role === 'employer')) {
-      const { Job } = await import('../models/Job');
-      
-      const jobs = await Job.findAll({
-        where: { company_id: companyIds },
-        attributes: ['id'],
-        transaction
-      });
-      
-      const jobIds = jobs.map(j => j.id);
-      
-      if (jobIds.length > 0) {
-        const applicationsForJobs = await Application.findAll({
-          where: { job_id: jobIds },
-          attributes: ['id'],
-          transaction
-        });
-        
-        const appIdsForJobs = applicationsForJobs.map(a => a.id);
-        
-        if (appIdsForJobs.length > 0) {
-          await Message.destroy({
-            where: { application_id: appIdsForJobs },
-            transaction
-          });
-        }
-        
-        await Application.destroy({
-          where: { job_id: jobIds },
-          transaction
-        });
-        
-        await Job.destroy({
-          where: { company_id: companyIds },
-          transaction
-        });
-      }
-    }
-    
     await UserCompany.destroy({ 
       where: { user_id: userId },
       transaction 
