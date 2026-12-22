@@ -88,9 +88,9 @@ export function CreateJobPage() {
     const experienceYearsMin = form.experience_years_min === '' ? null : Number(form.experience_years_min);
     const experienceYearsMax = form.experience_years_max === '' ? null : Number(form.experience_years_max);
     if ([experienceYearsMin, experienceYearsMax].some((years) =>
-      years !== null && (!Number.isInteger(years) || years < 0 || years > 60)
+      years !== null && (!Number.isInteger(years) || years < 0 || years > 15)
     )) {
-      setError('Опыт работы должен быть целым числом от 0 до 60 лет.');
+      setError('Опыт работы должен быть целым числом от 0 до 15 лет.');
       return;
     }
     if (experienceYearsMin !== null && experienceYearsMax !== null && experienceYearsMin > experienceYearsMax) {
@@ -169,9 +169,9 @@ export function CreateJobPage() {
       const experienceYearsMax = form.experience_years_max === '' ? null : Number(form.experience_years_max);
 
       if ([experienceYearsMin, experienceYearsMax].some((years) =>
-        years !== null && (!Number.isInteger(years) || years < 0 || years > 60)
+        years !== null && (!Number.isInteger(years) || years < 0 || years > 15)
       )) {
-        setError('Опыт работы должен быть целым числом от 0 до 60 лет.');
+        setError('Опыт работы должен быть целым числом от 0 до 15 лет.');
         return;
       }
       if (experienceYearsMin !== null && experienceYearsMax !== null && experienceYearsMin > experienceYearsMax) {
@@ -304,7 +304,7 @@ export function CreateJobPage() {
                   id="experience_years_min"
                   type="number"
                   min="0"
-                  max="60"
+                  max="15"
                   step="1"
                   value={form.experience_years_min}
                   onChange={(e) => setForm({ ...form, experience_years_min: e.target.value })}
@@ -320,7 +320,7 @@ export function CreateJobPage() {
                   id="experience_years_max"
                   type="number"
                   min="0"
-                  max="60"
+                  max="15"
                   step="1"
                   value={form.experience_years_max}
                   onChange={(e) => setForm({ ...form, experience_years_max: e.target.value })}

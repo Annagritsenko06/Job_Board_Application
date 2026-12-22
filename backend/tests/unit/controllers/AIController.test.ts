@@ -4,6 +4,8 @@ import aiController from '../../../controllers/AIController';
 import { CompanyRepository } from '../../../repositories/CompanyRepository';
 import aiContentService from '../../../services/AIContentService';
 
+const generateJobContent = jest.spyOn(aiContentService, 'generateJobContent');
+
 describe('AIController.generateCompanyDescription', () => {
   const findCompany = jest.spyOn(CompanyRepository.prototype, 'findById');
   const generateDescription = jest.spyOn(aiContentService, 'generateCompanyDescription');
@@ -42,5 +44,35 @@ describe('AIController.generateCompanyDescription', () => {
       success: true,
       data: { description: 'Черновик описания компании.' }
     });
+  });
+});
+
+describe('AIController.generateJobContent', () => {
+  let response: Response;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    response = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn()
+    } as unknown as Response;
+  });
+
+  it('rejects experience above 15 years before calling the AI service', async () => {
+    const request = {
+      body: {
+        title: 'Frontend-разработчик',
+        experience_years_max: 16
+      }
+    } as Request;
+
+    await aiController.generateJobContent(request, response);
+
+    expect(response.status).toHaveBeenCalledWith(400);
+    expect(response.json).toHaveBeenCalledWith({
+      success: false,
+      error: 'Поле experience_years_max должно быть целым числом от 0 до 15 лет.'
+    });
+    expect(generateJobContent).not.toHaveBeenCalled();
   });
 });

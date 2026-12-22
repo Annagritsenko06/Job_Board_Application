@@ -88,8 +88,8 @@ class AIController {
     if (value === undefined) return undefined;
     if (value === null || value === '') return null;
     const years = Number(value);
-    if (!Number.isInteger(years) || years < 0 || years > 60) {
-      throw new AIContentError(`Поле ${field} должно быть целым числом от 0 до 60 лет.`, 400);
+    if (!Number.isInteger(years) || years < 0 || years > 15) {
+      throw new AIContentError(`Поле ${field} должно быть целым числом от 0 до 15 лет.`, 400);
     }
     return years;
   }

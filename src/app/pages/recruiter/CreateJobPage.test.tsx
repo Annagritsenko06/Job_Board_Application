@@ -78,6 +78,42 @@ describe('CreateJobPage', () => {
     expect(mocks.apiPost).not.toHaveBeenCalled();
   });
 
+  it('rejects experience above 15 years', async () => {
+    render(<CreateJobPage />);
+    await screen.findByDisplayValue('Тестовая компания');
+
+    const minInput = screen.getByLabelText('Опыт от (лет)');
+    const maxInput = screen.getByLabelText('Опыт до (лет)');
+    expect(minInput).toHaveAttribute('max', '15');
+    expect(maxInput).toHaveAttribute('max', '15');
+
+    fireEvent.change(screen.getByPlaceholderText('Senior Frontend Developer'), {
+      target: { value: 'Frontend-разработчик' }
+    });
+    fireEvent.change(maxInput, { target: { value: '16' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Помочь с описанием' }));
+
+    expect(await screen.findByText('Опыт работы должен быть целым числом от 0 до 15 лет.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Минск'), { target: { value: 'Минск' } });
+    fireEvent.change(screen.getByPlaceholderText('Программист-инженер'), {
+      target: { value: 'Разработчик' }
+    });
+    fireEvent.change(screen.getByPlaceholderText('Опишите вакансию...'), {
+      target: { value: 'Описание вакансии' }
+    });
+    fireEvent.change(screen.getByPlaceholderText('Каждое требование с новой строки...'), {
+      target: { value: 'Требование' }
+    });
+    fireEvent.change(screen.getByPlaceholderText('Каждая обязанность с новой строки...'), {
+      target: { value: 'Обязанность' }
+    });
+    fireEvent.submit(screen.getByRole('button', { name: 'Создать вакансию' }).closest('form')!);
+
+    expect(await screen.findByText('Опыт работы должен быть целым числом от 0 до 15 лет.')).toBeInTheDocument();
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+  });
+
   it('submits the experience interval and normalized skills', async () => {
     mocks.apiPost.mockResolvedValue({});
 

@@ -185,6 +185,8 @@ describe('JobController', () => {
         description: 'Job description',
         requirements: 'Requirements',
         responsibilities: 'Responsibilities',
+        experience_years_min: 0,
+        experience_years_max: 15,
         salary_min: 1000,
         salary_max: 2000
       };
@@ -220,6 +222,28 @@ describe('JobController', () => {
       expect(mockResponse.json).toHaveBeenCalledWith({
         success: true,
         data: mockCreatedJob
+      });
+    });
+
+    it('should reject a job with more than 15 years of required experience', async () => {
+      mockRequest.body = {
+        title: 'Frontend Developer',
+        location: 'Минск',
+        qualification: 'Разработчик',
+        description: 'Job description',
+        requirements: 'Requirements',
+        responsibilities: 'Responsibilities',
+        experience_years_max: 16
+      };
+      mockRequest.user = { id: 'user-id', role: 'recruiter' } as any;
+
+      await jobController.createJob(mockRequest as Request, mockResponse as Response);
+
+      expect(JobService.prototype.createJob).not.toHaveBeenCalled();
+      expect(mockResponse.status).toHaveBeenCalledWith(400);
+      expect(mockResponse.json).toHaveBeenCalledWith({
+        success: false,
+        error: 'Поле experience_years_max должно быть целым числом от 0 до 15 лет.'
       });
     });
 
