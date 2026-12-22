@@ -172,7 +172,7 @@ export function AdminStatsPage() {
                         const pct = total > 0 ? ((item.count / total) * 100).toFixed(1) : '0';
                         return (
                           <tr key={item.role} className="hover:bg-gray-50">
-                            <td className="px-6 py-4 text-sm font-medium text-gray-900 capitalize">{item.role}</td>
+                            <td className="px-6 py-4 text-sm font-medium text-gray-900">{ROLE_LABELS[item.role] ?? item.role}</td>
                             <td className="px-6 py-4 text-sm text-gray-600">{item.count}</td>
                             <td className="px-6 py-4">
                               <div className="flex items-center space-x-2">
