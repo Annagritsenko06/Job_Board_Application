@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../../lib/api';
+import { ROLE_LABELS } from '../../lib/roleLabels';
 
 interface AdminStats {
   byRole: Record<string, number>;
@@ -20,7 +21,7 @@ export function AdminAnalyticsPage() {
 
   const roleRows = stats?.byRole
     ? Object.entries(stats.byRole).map(([role, count], index) => ({
-        name: role,
+      name: ROLE_LABELS[role] ?? role,
         applications: count,
         salary: 150000 + index * 20000,
       }))
@@ -110,11 +111,11 @@ export function AdminAnalyticsPage() {
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Распределение по городам</h3>
             <div className="space-y-3">
               {[
-                { city: 'Москва', percent: 45 },
-                { city: 'Санкт-Петербург', percent: 28 },
-                { city: 'Новосибирск', percent: 12 },
-                { city: 'Екатеринбург', percent: 8 },
-                { city: 'Казань', percent: 7 },
+                { city: 'Минск', percent: 45 },
+                { city: 'Гомель', percent: 28 },
+                { city: 'Брест', percent: 12 },
+                { city: 'Витебск', percent: 8 },
+                { city: 'Гродно', percent: 7 },
               ].map((item) => (
                 <div key={item.city}>
                   <div className="flex items-center justify-between mb-1">

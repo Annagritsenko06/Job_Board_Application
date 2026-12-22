@@ -2,19 +2,13 @@ import { Briefcase, Users, FileText, TrendingUp } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { BarChart, Bar,  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { api } from '../../lib/api';
+import { ROLE_LABELS } from '../../lib/roleLabels';
 
 
 interface ByRoleItem {
   role: string;
   count: number;
 }
-
-const ROLE_LABELS: Record<string, string> = {
-  candidate: 'Кандидат',
-  recruiter: 'Рекрутер',
-  employer: 'Работодатель',
-  admin: 'Администратор',
-};
 
 interface StatsData {
   total?: number;
